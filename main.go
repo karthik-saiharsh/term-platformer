@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -21,6 +22,8 @@ type Model struct {
 	Player    Point
 	U         float64
 	Direction string
+	Enemies   map[Point]struct{}
+	GameOver  bool
 }
 
 type tickMsg time.Time
@@ -72,6 +75,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case tickMsg:
+
+		if m.GameOver {
+			return m, nil
+		}
+
+		// Check for collisions
+		if m.checkCollision() {
+			m.GameOver = true
+			return m, tick()
+		}
+
 		switch m.Direction {
 		case "left":
 			m.Player.X -= 2
@@ -101,6 +115,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Player.Y < 0 {
 			m.Player.Y = 0
 		}
+
+		// Randomly Generate Enemies
+		enemy := rand.IntN(101)
+		if enemy >= 95 {
+			// Have an 20% chance of spawning an enemy block
+			newEnemy := Point{X: m.Width/2 - 1, Y: m.getGroundY()}
+			m.Enemies[newEnemy] = struct{}{}
+		}
+
+		m.moveEnemies()
+		m.clearBadEnemies()
+
 		return m, tick()
 
 	case tea.WindowSizeMsg:
@@ -115,6 +141,10 @@ func (m Model) View() tea.View {
 		return tea.NewView("")
 	}
 
+	if m.GameOver {
+		return tea.NewView(mainWindow.Render("Game Over"))
+	}
+
 	view := tea.NewView(mainWindow.Render(m.renderBoard()))
 	view.AltScreen = true
 	view.KeyboardEnhancements.ReportEventTypes = true
@@ -123,7 +153,10 @@ func (m Model) View() tea.View {
 
 // ////////////////// Main Function ////////////////////
 func main() {
-	p := tea.NewProgram(Model{})
+	p := tea.NewProgram(Model{
+		Enemies:  make(map[Point]struct{}),
+		GameOver: false,
+	})
 
 	if _, err := p.Run(); err != nil {
 		panic(err)
@@ -157,6 +190,13 @@ func (m *Model) renderBoard() string {
 			if x == m.Player.X && y == m.Player.Y {
 				board.WriteString(renderCell(textColor))
 			} else {
+
+				// Draw enemy blocks
+				p := Point{X: x, Y: y}
+				if _, exists := m.Enemies[p]; exists {
+					board.WriteString(renderCell(borderColor))
+				}
+
 				if y == m.Height/2+m.Height/4 || y == m.Height/2+m.Height/4+1 {
 					board.WriteString(renderCell(borderColor))
 				} else {
@@ -176,4 +216,31 @@ func tick() tea.Cmd {
 
 func (m *Model) getGroundY() int {
 	return m.Height/2 + m.Height/4 - 1
+}
+
+func (m *Model) moveEnemies() {
+	for enemy, _ := range m.Enemies {
+		delete(m.Enemies, enemy)
+
+		enemy.X--
+
+		m.Enemies[enemy] = struct{}{}
+	}
+}
+
+func (m *Model) clearBadEnemies() {
+	// Clear enemies that moved out of the game screen
+	for enemy, _ := range m.Enemies {
+		if enemy.X <= 0 {
+			delete(m.Enemies, enemy)
+		}
+	}
+}
+
+func (m *Model) checkCollision() bool {
+	player := m.Player
+
+	_, exists := m.Enemies[player]
+
+	return exists
 }
