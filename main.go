@@ -119,7 +119,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Randomly Generate Enemies
 		enemy := rand.IntN(101)
 		if enemy >= 95 {
-			// Have an 20% chance of spawning an enemy block
+			// 5% chance of spawning an enemy block
 			newEnemy := Point{X: m.Width/2 - 1, Y: m.getGroundY()}
 			m.Enemies[newEnemy] = struct{}{}
 		}
